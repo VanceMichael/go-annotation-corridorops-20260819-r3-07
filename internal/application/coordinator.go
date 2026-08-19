@@ -94,6 +94,11 @@ func (c *Coordinator) Evaluate(ctx context.Context, request DecisionRequest) (De
 	default:
 	}
 	repository := store.NewDecisionRepository(c.DB)
+	if replay, ok, err := loadDecisionReplay(ctx, repository, request); err != nil {
+		return DecisionResponse{}, err
+	} else if ok {
+		return replay, nil
+	}
 	result, err := evaluator(request.Context)
 	if err != nil {
 		return DecisionResponse{}, err

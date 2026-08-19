@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -33,6 +34,18 @@ type DecisionRepository struct{ db *Database }
 
 func NewDecisionRepository(db *Database) *DecisionRepository {
 	return &DecisionRepository{db: db}
+}
+
+func (repository *DecisionRepository) Find(ctx context.Context, tenantID, requestID string) (StoredDecision, bool, error) {
+	var result StoredDecision
+	err := repository.db.db.QueryRowContext(ctx, `SELECT rule,result_json,audit_id,outbox_id FROM decision_results WHERE tenant_id=? AND request_id=?`, tenantID, requestID).Scan(&result.Rule, &result.Result, &result.AuditID, &result.OutboxID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StoredDecision{}, false, nil
+	}
+	if err != nil {
+		return StoredDecision{}, false, fault.Wrap(fault.CodeInternal, "decision.find", "query decision replay", err)
+	}
+	return result, true, nil
 }
 
 func (repository *DecisionRepository) Persist(ctx context.Context, record DecisionPersistence) error {
